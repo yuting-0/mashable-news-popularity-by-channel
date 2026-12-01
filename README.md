@@ -29,9 +29,9 @@ place `OnlineNewsPopularity.csv` in the project folder.
   within channels), and results are associations, not causal effects
 
 ## Files
-- `summary_stats.py`: cleaning and descriptive statistics
-- `models.py`: regression models
-- `report/`: final report
+- `scripts/summary_stats.py`: cleaning and descriptive statistics
+- `scripts/models.py`: regression models
+- `report/`: final report 
 
 ## Authors
 Yuting Wu & Nicole Ng
