@@ -4,6 +4,7 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from sklearn.model_selection import train_test_split
 
+
 # ---- save everything that prints to output.txt (and still show it on screen)
 class Tee:
     def __init__(self, *files):
@@ -19,6 +20,7 @@ out = open("output.txt", "w", encoding="utf-8")
 sys.stdout = Tee(sys.__stdout__, out)
 
 CSV = "OnlineNewsPopularity.csv"
+
 
 # ================================================================ 1. CLEAN
 df = pd.read_csv(CSV)
@@ -39,6 +41,7 @@ for name, col in channels.items():
 df = df[df["channel"].notna()].copy()                # keep articles with a channel
 print("Articles with a channel:", len(df))            # expect 33509
 
+
 # ============================================== 2. NEW VARIABLES / RENAME
 dates = df["url"].str.extract(r"/(\d{4})/(\d{2})/(\d{2})/").astype(int)
 df["year"], df["month"] = dates[0], dates[1]
@@ -57,12 +60,14 @@ KEY = "weekend + imgs + videos + subj + tsubj"
 CTRL = "ln_words + title_len + links"
 TIME = "C(year) + C(month) + days_online"
 
+
 # ======================================== 3. MODELS 1 AND 2 (TABLE 4)
 print("\n===== TABLE 4: Models 1 and 2 =====")
 m1 = smf.ols(f"y ~ {KEY} + {CTRL}", df).fit(cov_type="HC3")
 m2 = smf.ols(f"y ~ {KEY} + {CTRL} + C(channel, Treatment('World'))", df).fit(cov_type="HC3")
 print("\nModel 1 (no channel terms)\n", m1.summary().tables[1], "\nR2 =", round(m1.rsquared, 3))
 print("\nModel 2 (channel intercepts)\n", m2.summary().tables[1], "\nR2 =", round(m2.rsquared, 3))
+
 
 # ============ 4. MODEL 3: SEPARATE REGRESSION WITHIN EACH CHANNEL (TABLE 5)
 print("\n===== TABLE 5: Model 3, separate regression within each channel =====")
@@ -73,6 +78,7 @@ for ch, sub in df.groupby("channel"):
     res = pd.DataFrame({"coef": m.params, "se": m.bse, "p": m.pvalues})
     print(f"\n--- {ch} (n={len(sub)}, R2={m.rsquared:.3f}) ---")
     print(res.loc[["weekend", "imgs", "videos", "subj", "tsubj"]].round(3))
+
 
 # ============================ 5. FORMATTED TABLES 4 AND 5 (paste into Word)
 def stars(p):
@@ -105,6 +111,25 @@ print(t5.to_string(index=False))
 t4.to_csv("table4.csv", index=False, encoding="utf-8-sig")
 t5.to_csv("table5.csv", index=False, encoding="utf-8-sig")
 
+
+# ---- coefficient plot with 95% confidence intervals
+import matplotlib.pyplot as plt
+fig, axes = plt.subplots(1, 3, figsize=(12, 4), sharey=True)
+for ax, var in zip(axes, ["weekend", "imgs", "subj"]):
+    coefs = [chan_models[ch].params[var] for ch in order]
+    ci = [chan_models[ch].conf_int().loc[var] for ch in order]
+    err = [[c - lo for c, (lo, hi) in zip(coefs, ci)],
+           [hi - c for c, (lo, hi) in zip(coefs, ci)]]
+    ax.errorbar(coefs, range(len(order)), xerr=err, fmt="o", capsize=3)
+    ax.axvline(0, color="gray", linestyle=":")
+    ax.set_yticks(range(len(order)))
+    ax.set_yticklabels(order)
+    ax.set_title(ALL_LABELS[var])
+plt.tight_layout()
+plt.savefig("coef_by_channel.png", dpi=150)
+plt.show()
+
+
 # ====================== 6. OPTIONAL: ROBUSTNESS CHECK (time controls, outliers)
 print("\n===== TABLE 7 (optional): Robustness checks =====")
 lo, hi = df["shares"].quantile([0.01, 0.99])
@@ -116,6 +141,7 @@ for label, data in [("+ time controls", df), ("outliers trimmed (+ time)", trim)
     for ch, sub in data.groupby("channel"):
         m = smf.ols(f"y ~ {KEY} + {CTRL} + {TIME}", sub).fit(cov_type="HC3")
         print(f"{ch:14s}", m.params[["weekend", "imgs", "subj"]].round(3).to_dict())
+
 
 # ========================= 7. OPTIONAL: TRAIN / TEST SPLIT (TABLE 6)
 print("\n===== TABLE 6 (optional): Test-set fit =====")
@@ -137,6 +163,13 @@ for label, f in specs.items():
     fit = smf.ols(f, train).fit()
     r2, rmse = score(fit.predict(test))
     print(f"{label:34s} R2={r2*100:5.1f}%  RMSE={rmse:.3f}")
+
+
+# ---- joint test: do the slopes differ across channels?
+restricted = smf.ols(f"y ~ {KEY} + {CTRL} + {TIME} + C(channel)", df).fit()
+full = smf.ols(f"y ~ C(channel) * ({KEY}) + {CTRL} + {TIME}", df).fit()
+print("F-test for channel interactions:", full.compare_f_test(restricted))
+
 
 # ---- finish: restore normal printing and close the file
 sys.stdout = sys.__stdout__
