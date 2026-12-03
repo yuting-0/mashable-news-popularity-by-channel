@@ -1,3 +1,7 @@
+# Download OnlineNewsPopularity.csv from the UCI Machine Learning Repository
+# and place it in the project root. Run from the project root:
+# python scripts/summary_stats.py
+
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -58,11 +62,17 @@ plt.savefig("shares_histograms.png", dpi=150)
 plt.show()
 
 weekend = df[df["channel"] != "none"].groupby(["channel", "is_weekend"])["shares"].median().unstack()
-weekend.plot(kind="bar", figsize=(8, 4))
+weekend.index = weekend.index.map({"bus": "Business", "entertainment": "Entertainment",
+                                   "lifestyle": "Lifestyle", "socmed": "Social Media",
+                                   "tech": "Tech", "world": "World"})
+weekend.columns = ["Weekday", "Weekend"]
+weekend.plot(kind="bar", figsize=(9, 4))
 plt.title("Median shares: weekday vs weekend")
+plt.xlabel("")
 plt.ylabel("Median shares")
+plt.xticks(rotation=0)
 plt.tight_layout()
 plt.savefig("weekend_by_channel.png", dpi=150)
 plt.show()
 
-print(df["is_weekend"].mean())
+print("Share of weekend articles:", df["is_weekend"].mean())
